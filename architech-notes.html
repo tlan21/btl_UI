@@ -1,0 +1,1052 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Architecture Notes — Auth Service | INT4425</title>
+<style>
+:root {
+  --bg:#0d1117; --s1:#161b22; --s2:#21262d; --border:#30363d;
+  --accent:#58a6ff; --green:#3fb950; --yellow:#d29922; --red:#f85149; --purple:#bc8cff;
+  --text:#c9d1d9; --muted:#8b949e; --r:8px;
+  --font:'Segoe UI',system-ui,sans-serif; --mono:'Cascadia Code','Consolas',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:var(--font);line-height:1.6}
+a{color:var(--accent);text-decoration:none}
+.container{max-width:1200px;margin:0 auto;padding:40px 24px}
+h1{font-size:32px;font-weight:700;color:#fff;margin-bottom:6px}
+h2{font-size:20px;font-weight:700;color:var(--accent);margin:40px 0 14px;display:flex;align-items:center;gap:10px}
+h2::before{content:'';display:block;width:4px;height:1.2em;background:var(--accent);border-radius:2px}
+h3{font-size:15px;font-weight:600;color:#fff;margin:22px 0 10px}
+h4{font-size:13px;font-weight:600;color:var(--yellow);margin:16px 0 8px}
+p{color:var(--text);font-size:14px;margin-bottom:10px}
+.subtitle{color:var(--muted);font-size:14px;margin-bottom:32px}
+ul{padding-left:20px;color:var(--text);font-size:13.5px}
+ul li{margin-bottom:4px}
+
+/* Cards */
+.card{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:24px;margin-bottom:20px}
+.card-sm{background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:14px;margin-bottom:10px}
+.card-warn{background:#1a1500;border:1px solid var(--yellow);border-radius:6px;padding:14px;margin:12px 0;font-size:13px}
+.card-info{background:#0d1a2a;border:1px solid var(--accent);border-radius:6px;padding:14px;margin:12px 0;font-size:13px}
+.card-success{background:#0a1a0f;border:1px solid var(--green);border-radius:6px;padding:14px;margin:12px 0;font-size:13px}
+.card-danger{background:#1a0a0a;border:1px solid var(--red);border-radius:6px;padding:14px;margin:12px 0;font-size:13px}
+
+/* Tags */
+.tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:600}
+.tag-blue{background:#1f3a5f;color:var(--accent)}
+.tag-green{background:#1a3a2a;color:var(--green)}
+.tag-yellow{background:#3a2e14;color:var(--yellow)}
+.tag-red{background:#3a1a1a;color:var(--red)}
+.tag-purple{background:#2a1a3a;color:var(--purple)}
+
+/* Tables */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{background:var(--s2);color:var(--muted);font-weight:600;font-size:11px;text-align:left;padding:8px 12px;text-transform:uppercase;letter-spacing:.05em}
+td{padding:9px 12px;border-top:1px solid var(--border);vertical-align:top}
+tr:hover td{background:var(--s2)}
+code{font-family:var(--mono);font-size:12px;background:var(--s2);padding:1px 5px;border-radius:3px;color:var(--purple)}
+
+/* TOC */
+.toc{background:var(--s1);border:1px solid var(--border);border-radius:var(--r);padding:20px 24px;margin-bottom:32px}
+.toc h3{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px}
+.toc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.toc a{display:block;padding:5px 8px;border-radius:4px;font-size:13px;color:var(--text);transition:.1s}
+.toc a:hover{background:var(--s2);color:var(--accent)}
+
+/* Diagrams */
+.diagram{background:#0a0e14;border:1px solid var(--border);border-radius:var(--r);padding:24px;overflow-x:auto;margin:12px 0}
+pre.seq{font-family:var(--mono);font-size:12px;line-height:1.9;color:var(--text);white-space:pre}
+.seq .actor{color:var(--accent);font-weight:700}
+.seq .msg{color:var(--green)}
+.seq .ret{color:var(--yellow)}
+.seq .note{color:var(--muted);font-style:italic}
+.seq .arrow{color:var(--muted)}
+.seq .err{color:var(--red)}
+
+/* Architecture boxes */
+.arch{display:flex;flex-direction:column;gap:14px}
+.arch-row{display:flex;gap:12px;align-items:stretch;flex-wrap:wrap}
+.arch-box{flex:1;min-width:140px;background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:12px 14px;text-align:center;position:relative}
+.arch-box .name{font-size:13px;font-weight:600;color:#fff}
+.arch-box .desc{font-size:11px;color:var(--muted);margin-top:3px}
+.arch-box .port{position:absolute;top:-8px;right:8px;background:var(--s1);border:1px solid var(--border);border-radius:99px;font-size:10px;color:var(--accent);padding:1px 7px;font-family:var(--mono)}
+.arch-box.gateway{border-color:var(--accent)}
+.arch-box.auth{border-color:var(--green)}
+.arch-box.client{border-color:var(--purple)}
+.layer-label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);margin-bottom:6px}
+.arch-arrow{text-align:center;color:var(--muted);font-size:20px;line-height:1}
+
+/* Flow steps */
+.flow-steps{display:flex;flex-direction:column;gap:0}
+.step{display:flex;gap:14px;padding:12px 0;border-bottom:1px solid var(--border)}
+.step:last-child{border-bottom:none}
+.step-num{width:28px;height:28px;border-radius:50%;background:var(--accent);color:#000;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px}
+.step-num.green{background:var(--green)}
+.step-num.yellow{background:var(--yellow);color:#000}
+.step-num.red{background:var(--red);color:#fff}
+.step-body{flex:1}
+.step-title{font-size:13px;font-weight:600;color:#fff;margin-bottom:3px}
+.step-desc{font-size:12.5px;color:var(--muted)}
+
+/* Hex layers */
+.hex-layers{display:flex;flex-direction:column;gap:8px}
+.hex-layer{border:1px solid var(--border);border-radius:6px;padding:10px 14px;display:flex;align-items:flex-start;gap:12px}
+.hex-layer .layer-name{font-size:12px;font-weight:600;min-width:130px;color:#fff;padding-top:1px}
+.hex-layer .layer-content{font-size:12px;color:var(--muted)}
+.hex-layer.domain{border-color:#c53030;background:#1a0a0a}
+.hex-layer.usecase{border-color:var(--yellow);background:#1a1500}
+.hex-layer.port{border-color:var(--accent);background:#0d1a2a}
+.hex-layer.adapter{border-color:var(--green);background:#0a1a0f}
+
+/* RBAC matrix */
+.rbac-matrix td{font-size:12px}
+.check{color:var(--green);text-align:center;font-size:16px}
+.cross{color:var(--border);text-align:center}
+
+/* API endpoint cards */
+.endpoint{background:var(--s2);border:1px solid var(--border);border-radius:6px;margin-bottom:16px;overflow:hidden}
+.endpoint-header{padding:12px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border);background:var(--s1)}
+.endpoint-method{font-family:var(--mono);font-size:11px;font-weight:700;padding:3px 8px;border-radius:4px;min-width:44px;text-align:center}
+.method-post{background:#1f3a5f;color:var(--accent)}
+.method-get{background:#1a3a2a;color:var(--green)}
+.method-put{background:#3a2e14;color:var(--yellow)}
+.endpoint-path{font-family:var(--mono);font-size:13px;color:#fff;font-weight:600}
+.endpoint-auth{margin-left:auto}
+.endpoint-body{padding:14px 16px}
+.endpoint-desc{font-size:13px;color:var(--muted);margin-bottom:12px}
+.json-block{background:#0a0e14;border:1px solid var(--border);border-radius:6px;padding:14px;font-family:var(--mono);font-size:12px;line-height:1.7;overflow-x:auto;white-space:pre;margin-top:6px}
+.json-key{color:var(--accent)}
+.json-str{color:var(--green)}
+.json-num{color:var(--yellow)}
+.json-bool{color:var(--purple)}
+.json-comment{color:var(--muted);font-style:italic}
+.req-res-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:760px){.req-res-grid{grid-template-columns:1fr}.toc-grid{grid-template-columns:1fr}}
+.section-label{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin-bottom:6px}
+
+/* Divider */
+.divider{height:1px;background:var(--border);margin:36px 0}
+
+/* Use-case overview grid */
+.uc-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:16px 0}
+@media(max-width:760px){.uc-grid{grid-template-columns:1fr}}
+.uc-card{background:var(--s2);border:1px solid var(--border);border-radius:6px;padding:14px}
+.uc-card .uc-name{font-size:13px;font-weight:600;color:#fff;margin-bottom:4px}
+.uc-card .uc-path{font-family:var(--mono);font-size:11px;color:var(--accent);margin-bottom:6px}
+.uc-card .uc-desc{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <h1>🏗️ Architecture Notes</h1>
+  <p class="subtitle">
+    Auth Service — INT4425 Web Services &nbsp;|&nbsp;
+    <span class="tag tag-blue">Chương 9: Bảo mật Microservices</span>
+    &nbsp;<span class="tag tag-green">Go 1.22</span>
+    &nbsp;<span class="tag tag-purple">RS256 JWT</span>
+    &nbsp;<span class="tag tag-yellow">Hexagonal Architecture</span>
+  </p>
+
+  <!-- TOC -->
+  <div class="toc">
+    <h3>Mục lục</h3>
+    <div class="toc-grid">
+      <a href="#overview">1. Tổng quan hệ thống</a>
+      <a href="#components">2. Sơ đồ kiến trúc</a>
+      <a href="#hexagonal">3. Hexagonal Architecture</a>
+      <a href="#jwt-flow">4. JWT Flow đầy đủ</a>
+      <a href="#dual-validation">5. Dual Validation Strategy</a>
+      <a href="#oauth2">6. OAuth2 / OIDC Flow</a>
+      <a href="#token-rotation">7. Token Rotation &amp; Replay</a>
+      <a href="#usecase-flows">8. Luồng Use Case chi tiết</a>
+      <a href="#api-reference">9. API Reference</a>
+      <a href="#migrations">10. Database Schema</a>
+    </div>
+  </div>
+
+  <!-- ═══ 1. TỔNG QUAN ═══ -->
+  <h2 id="overview">1. Tổng quan hệ thống</h2>
+  <div class="card">
+    <p>Auth Service là một microservice độc lập chịu trách nhiệm <strong>xác thực (Authentication)</strong> và <strong>phân quyền (Authorization)</strong> cho toàn hệ thống. Kiến trúc bám sát nguyên tắc <em>Defense in Depth</em> được mô tả trong Chương 9 — Bảo mật Microservices.</p>
+    <br/>
+    <table>
+      <tr><th>Thuộc tính</th><th>Giá trị</th><th>Ghi chú</th></tr>
+      <tr><td>Ngôn ngữ</td><td>Go 1.22</td><td>Compiled, strongly typed, low latency</td></tr>
+      <tr><td>HTTP Framework</td><td>Fiber v2 (fasthttp)</td><td>~3× Gin về throughput</td></tr>
+      <tr><td>Database</td><td>PostgreSQL 16 (pgx v5 + pgxpool)</td><td>ACID, UUID, full-text index</td></tr>
+      <tr><td>Cache / Rate limit</td><td>Redis 7 — instance <code>:6381</code></td><td>User cache, sign_key, rate counter</td></tr>
+      <tr><td>Token store</td><td>Redis 7 — instance <code>:6382</code></td><td>JWT JTI, rotation state, replay detect</td></tr>
+      <tr><td>JWT Algorithm</td><td>RS256 (Asymmetric RSA)</td><td>Private key chỉ Auth Service giữ</td></tr>
+      <tr><td>Access Token TTL</td><td>15 phút (900s)</td><td>Configurable qua env</td></tr>
+      <tr><td>Refresh Token TTL</td><td>7 ngày (604800s)</td><td>Rotation mỗi lần dùng</td></tr>
+      <tr><td>Session limit/user</td><td>5 thiết bị đồng thời</td><td>Oldest evicted khi vượt</td></tr>
+      <tr><td>Gateway port</td><td><code>:8000</code></td><td>Edge — RS256 verify + header inject</td></tr>
+      <tr><td>Auth Service port</td><td><code>:8080</code></td><td>Internal — không expose trực tiếp</td></tr>
+    </table>
+    <br/>
+    <h3>Các Use Case được hỗ trợ</h3>
+    <div class="uc-grid">
+      <div class="uc-card">
+        <div class="uc-name">📝 Register</div>
+        <div class="uc-path">POST /api/v1/register</div>
+        <div class="uc-desc">Đăng ký tài khoản, trả về JWT ngay lập tức. Không OTP.</div>
+      </div>
+      <div class="uc-card">
+        <div class="uc-name">🔑 Login Password</div>
+        <div class="uc-path">POST /api/v1/login</div>
+        <div class="uc-desc">Đăng nhập email/phone + password, phát token pair.</div>
+      </div>
+      <div class="uc-card">
+        <div class="uc-name">🌐 Login OAuth2</div>
+        <div class="uc-path">POST /api/v1/login/oauth</div>
+        <div class="uc-desc">Google ID Token → verify → phát internal RS256 JWT.</div>
+      </div>
+      <div class="uc-card">
+        <div class="uc-name">🔄 Refresh Token</div>
+        <div class="uc-path">POST /api/v1/token/refresh</div>
+        <div class="uc-desc">Rotation + replay detection. Token cũ bị thu hồi.</div>
+      </div>
+      <div class="uc-card">
+        <div class="uc-name">🚪 Logout</div>
+        <div class="uc-path">POST /api/v1/logout</div>
+        <div class="uc-desc">Thu hồi access + refresh token, xóa session.</div>
+      </div>
+      <div class="uc-card">
+        <div class="uc-name">🔓 Forgot Password</div>
+        <div class="uc-path">POST /api/v1/forgot-password</div>
+        <div class="uc-desc">Trả về reset_token trực tiếp (không SMTP). Rate-limited.</div>
+      </div>
+      <div class="uc-card">
+        <div class="uc-name">🔒 Reset Password</div>
+        <div class="uc-path">PUT /api/v1/reset-password/:id</div>
+        <div class="uc-desc">Đặt mật khẩu mới, vô hiệu hóa tất cả session cũ.</div>
+      </div>
+      <div class="uc-card">
+        <div class="uc-name">👤 Get Profile</div>
+        <div class="uc-path">GET /api/v1/profile</div>
+        <div class="uc-desc">Đọc thông tin cá nhân từ cache/DB.</div>
+      </div>
+      <div class="uc-card">
+        <div class="uc-name">✏️ Update Profile</div>
+        <div class="uc-path">PUT /api/v1/profile</div>
+        <div class="uc-desc">Cập nhật email, họ tên, địa chỉ.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ═══ 2. SƠ ĐỒ KIẾN TRÚC ═══ -->
+  <h2 id="components">2. Sơ đồ kiến trúc</h2>
+  <div class="card">
+    <p>Hệ thống gồm 2 service chính: <strong>API Gateway</strong> (port 8000) và <strong>Auth Service</strong> (port 8080). Gateway là điểm duy nhất client tiếp cận. Auth Service không bao giờ expose trực tiếp ra ngoài.</p>
+    <div class="diagram">
+      <div class="arch">
+        <div>
+          <div class="layer-label">🌐 Client Layer</div>
+          <div class="arch-row">
+            <div class="arch-box client"><div class="name">Web Browser</div><div class="desc">UI Demo (:3000)</div></div>
+            <div class="arch-box client"><div class="name">Mobile App</div><div class="desc">Android / iOS</div></div>
+            <div class="arch-box client"><div class="name">API Consumer</div><div class="desc">Third-party services</div></div>
+          </div>
+        </div>
+        <div class="arch-arrow">↕ HTTPS</div>
+        <div>
+          <div class="layer-label">🔀 Gateway Layer — Edge Trust Boundary</div>
+          <div class="arch-row">
+            <div class="arch-box gateway" style="flex:3">
+              <div class="port">:8000</div>
+              <div class="name">API Gateway</div>
+              <div class="desc">RS256 JWT verify (public key only) • Inject headers • Reverse proxy to :8080</div>
+              <div style="margin-top:8px;font-size:11px;color:var(--accent)">
+                X-User-Id &nbsp;•&nbsp; X-User-UUID &nbsp;•&nbsp; X-User-Phone &nbsp;•&nbsp; X-User-Email &nbsp;•&nbsp; X-User-Fullname
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="arch-arrow">↕ HTTP (internal)</div>
+        <div>
+          <div class="layer-label">⚙️ Service Layer</div>
+          <div class="arch-row">
+            <div class="arch-box auth" style="flex:3">
+              <div class="port">:8080</div>
+              <div class="name">Auth Service</div>
+              <div class="desc">Hexagonal Architecture • Register • Login (password + OAuth2) • Token management • Profile</div>
+            </div>
+          </div>
+        </div>
+        <div class="arch-arrow">↕</div>
+        <div>
+          <div class="layer-label">🗄️ Infrastructure Layer</div>
+          <div class="arch-row">
+            <div class="arch-box" style="border-color:#8b949e"><div class="port">:5432</div><div class="name">PostgreSQL 16</div><div class="desc">user_accounts, session_devices, admin RBAC tables</div></div>
+            <div class="arch-box" style="border-color:#8b949e"><div class="port">:6381</div><div class="name">Redis Cache</div><div class="desc">User cache (30d), sign_key (10m), rate limit counters</div></div>
+            <div class="arch-box" style="border-color:#8b949e"><div class="port">:6382</div><div class="name">Redis Token</div><div class="desc">JWT JTI store, rotation state, replay flag, user token sets</div></div>
+          </div>
+        </div>
+        <div class="arch-arrow">↕ HTTPS (external)</div>
+        <div>
+          <div class="layer-label">🔑 External OAuth Providers</div>
+          <div class="arch-row">
+            <div class="arch-box client" style="flex:1"><div class="name">Google OAuth2</div><div class="desc">ID Token via TokenInfo API. Auto-create account on first login.</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card-info" style="margin-top:16px">
+      <strong>Trust Boundary:</strong> Mọi request từ client đều đi qua Gateway. Auth Service chỉ tin tưởng request đến từ Gateway (có header <code>X-User-*</code>). Các service nội bộ khác chỉ cần trust header — không cần verify JWT lại.
+    </div>
+  </div>
+
+  <!-- ═══ 3. HEXAGONAL ═══ -->
+  <h2 id="hexagonal">3. Hexagonal Architecture (Ports &amp; Adapters)</h2>
+  <div class="card">
+    <p>Toàn bộ business logic nằm trong <code>internal/domain</code> và <code>internal/usecase</code>, hoàn toàn không import framework hay database driver. Mọi I/O đi qua interface (Port). Điều này cho phép test use case bằng mock mà không cần DB/Redis thật.</p>
+    <br/>
+    <div class="hex-layers">
+      <div class="hex-layer domain">
+        <div class="layer-name">🔴 Domain</div>
+        <div class="layer-content">
+          <code>internal/domain/</code> — Entity (<code>UserAccount</code>, <code>SessionDevice</code>), Value Object (<code>Phone</code>, <code>AccountStatus</code>), Domain Errors (<code>ErrUserNotFound</code>, <code>ErrInvalidCredentials</code>, …).<br/>
+          <strong>Zero external imports.</strong> Pure Go stdlib only. Không bao giờ import framework hay driver.
+        </div>
+      </div>
+      <div class="hex-layer usecase">
+        <div class="layer-name">🟡 Use Case</div>
+        <div class="layer-content">
+          <code>internal/usecase/</code> — 1 file = 1 use case:<br/>
+          <code>register.go</code>, <code>login_password.go</code>, <code>login_oauth.go</code>, <code>forgot_password.go</code>, <code>reset_password.go</code>, <code>refresh_token.go</code>, <code>logout.go</code>, <code>get_profile.go</code>, <code>update_profile.go</code><br/>
+          Mỗi use case chỉ phụ thuộc vào Port interfaces và Domain package.
+        </div>
+      </div>
+      <div class="hex-layer port">
+        <div class="layer-name">🔵 Port (Interface)</div>
+        <div class="layer-content">
+          <code>internal/port/outbound/</code> — Contracts mà Use Case định nghĩa, Adapter phải implement:<br/>
+          <code>UserRepository</code>, <code>CacheRepository</code>, <code>TokenRepository</code>, <code>SessionDeviceRepository</code>, <code>OAuthProvider</code>, <code>SignKeyRepository</code>, <code>RateLimiter</code>
+        </div>
+      </div>
+      <div class="hex-layer adapter">
+        <div class="layer-name">🟢 Adapter</div>
+        <div class="layer-content">
+          <strong>Inbound:</strong> <code>internal/adapter/inbound/http/handler/</code> — Fiber handlers. Parse HTTP → gọi use case → serialize response.<br/>
+          <strong>Outbound:</strong> <code>internal/adapter/outbound/postgres/</code> pgx repos &nbsp;|&nbsp; <code>redis/</code> cache + token repos &nbsp;|&nbsp; <code>oauth/google_validator.go</code>
+        </div>
+      </div>
+    </div>
+    <br/>
+    <h3>Dependency Rule (bất di bất dịch)</h3>
+    <div class="diagram">
+      <pre class="seq"><span class="actor">adapter/inbound</span>  →  <span class="actor">usecase</span>  →  <span class="actor">domain</span>
+<span class="actor">adapter/outbound</span> ←  <span class="note">implements</span>  ←  <span class="actor">port/outbound</span>  ←  <span class="actor">usecase</span>
+
+<span class="note">domain:          không import gì ngoài stdlib</span>
+<span class="note">usecase:         chỉ import domain + port</span>
+<span class="note">adapter/inbound: import usecase (gọi vào)</span>
+<span class="note">adapter/outbound: implement port interface, import driver (pgx, redis…)</span></pre>
+    </div>
+    <p>Lợi ích: Use case tests chạy hoàn toàn bằng mock (không cần DB/Redis), đảm bảo unit test nhanh và độc lập với infrastructure.</p>
+  </div>
+
+  <!-- ═══ 4. JWT FLOW ═══ -->
+  <h2 id="jwt-flow">4. JWT Flow đầy đủ</h2>
+  <div class="card">
+    <h3>4.1 Đăng nhập → Phát Token</h3>
+    <div class="flow-steps">
+      <div class="step"><div class="step-num">1</div><div class="step-body"><div class="step-title">Client gửi credentials</div><div class="step-desc">POST /api/v1/login — <code>{"username":"email|phone","password":"..."}</code> qua Gateway :8000</div></div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body"><div class="step-title">Gateway pass-through (public route)</div><div class="step-desc">Login route nằm trong whitelist public → Gateway chuyển tiếp nguyên vẹn đến Auth Service :8080, không check JWT.</div></div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body"><div class="step-title">Auth Service xác thực credentials</div><div class="step-desc">Lookup user theo email/phone (Redis cache → PostgreSQL). bcrypt.CompareHashAndPassword. Kiểm tra status: active / suspended / not-verified.</div></div></div>
+      <div class="step"><div class="step-num">4</div><div class="step-body"><div class="step-title">Session management</div><div class="step-desc">Đếm active sessions của user. Nếu ≥ 5: evict session cũ nhất (không phải Smart TV). Lưu session_device mới vào PostgreSQL.</div></div></div>
+      <div class="step"><div class="step-num green">5</div><div class="step-body"><div class="step-title">Ký JWT RS256</div><div class="step-desc">Tạo Access Token (TTL 15min) + Refresh Token (TTL 7d) bằng RSA private key. Lưu cả 2 JTI vào Redis Token Store. Access token embed: id, uuid, phone, email, fullname, device_id, jti_rf, type="access".</div></div></div>
+      <div class="step"><div class="step-num green">6</div><div class="step-body"><div class="step-title">Trả về token pair</div><div class="step-desc"><code>{"access_token":"…","refresh_token":"…","user_id":1,"uuid":"…","expires_in":900}</code></div></div></div>
+    </div>
+
+    <br/>
+    <h3>4.2 Sử dụng Access Token (Protected Route)</h3>
+    <div class="flow-steps">
+      <div class="step"><div class="step-num">1</div><div class="step-body"><div class="step-title">Client gửi request với Authorization: Bearer &lt;token&gt;</div><div class="step-desc">Ví dụ: GET /api/v1/profile → Gateway :8000</div></div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body"><div class="step-title">Gateway — Claims-only validation (Tier 1)</div><div class="step-desc">Verify chữ ký RS256 bằng public key. Kiểm tra <code>exp</code>, <code>type="access"</code>. <strong>Không tra Redis</strong> — zero I/O, pure CPU.</div></div></div>
+      <div class="step"><div class="step-num">3</div><div class="step-body"><div class="step-title">Gateway inject identity headers</div><div class="step-desc">Thêm headers: <code>X-User-Id</code>, <code>X-User-UUID</code>, <code>X-User-Phone</code>, <code>X-User-Email</code>, <code>X-User-Fullname</code> vào request trước khi forward.</div></div></div>
+      <div class="step"><div class="step-num green">4</div><div class="step-body"><div class="step-title">Auth Service — Full validation (Tier 2, chỉ cho critical ops)</div><div class="step-desc">Verify JWT lần 2 + kiểm tra Redis xem JTI có bị revoke chưa. Áp dụng cho: logout, reset-password. Đảm bảo revocation có hiệu lực ngay.</div></div></div>
+    </div>
+
+    <br/>
+    <h3>4.3 Cấu trúc Access Token Claims</h3>
+    <div class="diagram">
+      <pre class="seq">{
+  <span class="actor">"id"</span>:        1,                           <span class="note">// UserID (int64) — internal DB id</span>
+  <span class="actor">"uuid"</span>:      "550e8400-e29b-41d4-a716-…",  <span class="note">// Public UUID — expose ra ngoài</span>
+  <span class="actor">"name"</span>:      "84987654321",               <span class="note">// Phone (per JWT spec, subject name)</span>
+  <span class="actor">"phone"</span>:     "84987654321",               <span class="note">// Phone (normalized 84…)</span>
+  <span class="actor">"email"</span>:     "user@example.com",
+  <span class="actor">"fullname"</span>:  "Nguyen Van A",
+  <span class="actor">"device_id"</span>: "web-demo-001",              <span class="note">// Thiết bị đang dùng</span>
+  <span class="actor">"jti_rf"</span>:    "…",                        <span class="note">// JTI của Refresh Token liên kết</span>
+  <span class="actor">"type"</span>:      "access",                    <span class="note">// Phân biệt access vs refresh</span>
+  <span class="actor">"jti"</span>:       "…",                        <span class="note">// Unique token ID (revocation key)</span>
+  <span class="actor">"sub"</span>:       "550e8400-…",               <span class="note">// Subject = UUID</span>
+  <span class="actor">"iat"</span>:       1234567890,
+  <span class="actor">"exp"</span>:       1234568790                   <span class="note">// iat + 900s</span>
+}</pre>
+    </div>
+  </div>
+
+  <!-- ═══ 5. DUAL VALIDATION ═══ -->
+  <h2 id="dual-validation">5. Dual Validation Strategy</h2>
+  <div class="card">
+    <p>Cân bằng giữa <strong>hiệu năng</strong> (tránh Redis I/O mọi request) và <strong>bảo mật</strong> (revocation được tôn trọng).</p>
+    <br/>
+    <table>
+      <tr><th>Tier</th><th>Thực hiện bởi</th><th>Kiểm tra</th><th>I/O</th><th>Áp dụng khi nào</th></tr>
+      <tr>
+        <td><span class="tag tag-blue">Tier 1 — Claims</span></td>
+        <td>API Gateway</td>
+        <td>Chữ ký RS256, <code>exp</code>, <code>type="access"</code></td>
+        <td>Không (CPU only)</td>
+        <td>Mọi protected request thông thường</td>
+      </tr>
+      <tr>
+        <td><span class="tag tag-green">Tier 2 — Full</span></td>
+        <td>Auth Service</td>
+        <td>Claims + Redis JTI revocation check</td>
+        <td>Redis lookup (1 round trip)</td>
+        <td>Logout, ResetPassword, critical security ops</td>
+      </tr>
+      <tr>
+        <td><span class="tag tag-yellow">Tier 3 — Trust</span></td>
+        <td>Internal services</td>
+        <td>Trust <code>X-User-Id</code> header từ Gateway</td>
+        <td>Không</td>
+        <td>Service-to-service bên trong cluster</td>
+      </tr>
+    </table>
+    <br/>
+    <div class="card-warn">
+      <strong>⚠️ Revocation window:</strong> Nếu user đổi mật khẩu lúc 10:00, access token (exp 10:15) vẫn hợp lệ với Gateway (Tier 1) cho đến 10:15. Chỉ khi gọi trực tiếp Auth Service endpoint (Tier 2) mới bị từ chối ngay. Đây là trade-off có chủ đích — acceptable với TTL 15 phút theo tiêu chuẩn ngành.
+    </div>
+  </div>
+
+  <!-- ═══ 6. OAUTH2 ═══ -->
+  <h2 id="oauth2">6. OAuth2 / OIDC Flow (Google)</h2>
+  <div class="card">
+    <p>Hệ thống hỗ trợ <strong>Google Sign-In</strong>. Client nhận Google ID Token từ Google SDK, gửi lên Auth Service để verify và đổi lấy internal JWT. Từ đó, tất cả service nội bộ chỉ cần biết public key của Auth Service.</p>
+    <br/>
+    <h3>Sequence Diagram — Google OAuth2</h3>
+    <div class="diagram">
+      <pre class="seq"><span class="actor">Client</span>       <span class="actor">Google SDK</span>   <span class="actor">Gateway</span>      <span class="actor">Auth Service</span>  <span class="actor">Google TokenInfo</span>  <span class="actor">PostgreSQL</span>
+  |              |              |              |                |                  |
+  |<span class="arrow">──Google Sign-In──────────</span>|              |                |                  |
+  |              |<span class="msg">──────────OAuth2 consent──────────────────────────────────────</span>|
+  |<span class="ret">◄─ Google ID Token ───────</span>|              |                |                  |
+  |              |              |              |                |                  |
+  |<span class="arrow">──POST /api/v1/login/oauth──────────────</span>|                |                  |
+  |              |   <span class="msg">{ provider:"google", id_token:"eyJ…" }</span>  |                  |
+  |              |              |<span class="arrow">──forward────</span>|                |                  |
+  |              |              |              |<span class="arrow">──GET tokeninfo?id_token=──</span>|              |
+  |              |              |              |<span class="ret">◄─ { sub, email, aud, name } ─</span>|            |
+  |              |              |              |<span class="note">  Verify: aud ∈ GOOGLE_CLIENT_IDS</span>           |
+  |              |              |              |<span class="arrow">──SELECT user_social_accounts WHERE provider_user_id=sub──</span>|
+  |              |              |              |<span class="ret">◄──────────────────────────────────────────</span>|
+  |              |              |              |<span class="note">  If NOT found: CreateOAuthUser (status=active)</span>|
+  |              |              |              |<span class="arrow">──INSERT user_accounts + user_social_accounts──</span>|
+  |              |              |              |<span class="note">  Sign RS256 JWT pair (internal key)</span>         |
+  |<span class="ret">◄────────────────────────────────────── { access_token, refresh_token } ─────</span>|
+  |              |              |              |                |                  |</pre>
+    </div>
+    <br/>
+    <table>
+      <tr><th>Điểm thiết kế</th><th>Giải thích</th></tr>
+      <tr><td>Token được phát sau verify</td><td>Auth Service phát internal RS256 JWT. Từ đây, services khác chỉ cần public key Auth Service — hoàn toàn tách biệt khỏi Google.</td></tr>
+      <tr><td><code>user_social_accounts</code></td><td>Bảng riêng lưu <code>(provider_name, provider_user_id, user_account_id)</code>. 1 user có thể link nhiều OAuth provider.</td></tr>
+      <tr><td>Google token không persist</td><td>Google ID Token chỉ dùng 1 lần để verify, không lưu vào DB — tránh token theft từ DB.</td></tr>
+      <tr><td>Tự động tạo tài khoản</td><td>Lần đầu login Google: tạo <code>user_account</code> với <code>status=active</code> (không cần OTP). Lần tiếp theo: lookup và issue token.</td></tr>
+    </table>
+  </div>
+
+  <!-- ═══ 7. TOKEN ROTATION ═══ -->
+  <h2 id="token-rotation">7. Token Rotation &amp; Replay Detection</h2>
+  <div class="card">
+    <div class="flow-steps">
+      <div class="step"><div class="step-num">1</div><div class="step-body"><div class="step-title">Client gửi Refresh Token</div><div class="step-desc">POST /api/v1/token/refresh — <code>{"refresh_token":"…","metadata":{"device_id":"…","device_os":"…"}}</code></div></div></div>
+      <div class="step"><div class="step-num">2</div><div class="step-body"><div class="step-title">Parse &amp; verify Refresh Token (RS256)</div><div class="step-desc">Kiểm tra chữ ký, <code>exp</code>, <code>type="refresh"</code>. Nếu lỗi → 401.</div></div></div>
+      <div class="step"><div class="step-num yellow">3</div><div class="step-body"><div class="step-title">⚠️ Replay Detection — IsUsed check</div><div class="step-desc">Tra Redis: key <code>token.{jti}.used</code>. Nếu ĐÃ tồn tại (token đã được dùng trước đó): <strong>revoke toàn bộ token của user</strong> (Token Family Compromise) → trả 401. Đây là phòng chống tấn công token theft.</div></div></div>
+      <div class="step"><div class="step-num">4</div><div class="step-body"><div class="step-title">Mark JTI cũ là "used" (atomic)</div><div class="step-desc">SET <code>token.{jti}.used = "true"</code> với TTL = refresh token TTL. Atomic — không race condition.</div></div></div>
+      <div class="step"><div class="step-num green">5</div><div class="step-body"><div class="step-title">Phát cặp token mới</div><div class="step-desc">Access token mới (15min) + Refresh token mới (7d) với JTI mới. Revoke access token cũ liên kết (<code>jti_rf</code> field). Lưu cặp mới vào Redis.</div></div></div>
+    </div>
+    <br/>
+    <div class="card-danger">
+      <strong>🚨 Tình huống tấn công — Token Family Compromise:</strong> Attacker đánh cắp refresh token của user A. User A đã dùng token này để refresh (token bị mark "used"). Khi Attacker cố dùng token cũ → hệ thống phát hiện replay → <strong>thu hồi ALL sessions của user A</strong> → user A phải đăng nhập lại. Thiệt hại được giới hạn, sự cố được phát hiện ngay.
+    </div>
+  </div>
+
+  <!-- ═══ 8. USE CASE FLOWS ═══ -->
+  <h2 id="usecase-flows">8. Luồng Use Case Chi Tiết</h2>
+
+  <!-- UC1: Register -->
+  <div class="card">
+    <h3>UC-01: Register (Đăng ký tài khoản)</h3>
+    <p>Người dùng đăng ký bằng số điện thoại + mật khẩu. Không cần xác minh OTP — tài khoản được tạo với trạng thái <code>active</code> ngay lập tức và trả về JWT để đăng nhập liền.</p>
+    <div class="diagram">
+      <pre class="seq"><span class="actor">Client</span>              <span class="actor">Gateway :8000</span>       <span class="actor">Auth Service</span>        <span class="actor">PostgreSQL</span>          <span class="actor">Redis Cache</span>
+  |                    |                    |                    |                    |
+  |<span class="arrow">──POST /api/v1/register──────────────</span>|                    |                    |
+  |   <span class="msg">{ phone, password, full_name, email?, address? }</span>      |                    |
+  |                    |<span class="arrow">────pass-through────</span>|                    |                    |
+  |                    |   <span class="note">(public route)</span>    |                    |                    |
+  |                    |                    |<span class="note"> Normalize phone (0→84)</span>                    |
+  |                    |                    |<span class="note"> Validate: phone format, pass length ≥8</span>    |
+  |                    |                    |<span class="arrow">──SELECT EXISTS WHERE phone=?──────</span>|
+  |                    |                    |<span class="ret">◄─────────────────────────────────</span>|
+  |                    |                    |<span class="err">  If exists → 409 Conflict</span>          |                    |
+  |                    |                    |<span class="note"> bcrypt.GenerateFromPassword(pass)</span>  |                    |
+  |                    |                    |<span class="arrow">──INSERT user_accounts──────────────</span>|
+  |                    |                    |   <span class="msg">phone, email, full_name, address, password_hash, status=active</span>
+  |                    |                    |<span class="ret">◄── { id, uuid } ──────────────────</span>|
+  |                    |                    |<span class="arrow">──────────────────────────────────────────────── SetUser(phone)──</span>|
+  |                    |                    |<span class="note"> Sign RS256 Access + Refresh Token</span>  |                    |
+  |                    |                    |<span class="note"> Save session_device, save JTIs to Redis Token</span>             |
+  |<span class="ret">◄───────────────────────────────────── 201 { access_token, refresh_token, user_id, uuid }</span>
+  |                    |                    |                    |                    |</pre>
+    </div>
+    <div class="card-success">
+      <strong>Điểm khác biệt so với flow cũ:</strong> Trước đây: phone → gửi OTP → verify OTP → nhận sign_key → set_password → login (4 bước). Hiện tại: POST register → nhận JWT ngay (1 bước). Phù hợp cho demo và báo cáo, giảm complexity.
+    </div>
+  </div>
+
+  <!-- UC2: Login Password -->
+  <div class="card">
+    <h3>UC-02: Login Password (Đăng nhập mật khẩu)</h3>
+    <p>Đăng nhập bằng email hoặc số điện thoại kết hợp mật khẩu. Hỗ trợ cả hai identifier. Có session management với giới hạn 5 thiết bị.</p>
+    <div class="diagram">
+      <pre class="seq"><span class="actor">Client</span>              <span class="actor">Gateway</span>             <span class="actor">Auth Service</span>        <span class="actor">Redis Cache</span>         <span class="actor">PostgreSQL</span>
+  |                    |                    |                    |                    |
+  |<span class="arrow">──POST /api/v1/login─────────────────</span>|                    |                    |
+  |   <span class="msg">{ username: "phone|email", password: "…" }</span>           |                    |
+  |                    |<span class="arrow">────pass-through────</span>|                    |                    |
+  |                    |                    |<span class="note"> Detect: email (has @) hoặc phone</span>   |                    |
+  |                    |                    |<span class="arrow">──GET user.:{phone/email}────────────</span>|
+  |                    |                    |<span class="ret">◄── cache hit / nil ─────────────────</span>|
+  |                    |                    |   <span class="note">If nil: fallback to DB</span>              |
+  |                    |                    |<span class="arrow">──────────────────────────────────────────── SELECT WHERE phone|email=?</span>
+  |                    |                    |<span class="ret">◄───────────────────────────────────────────── UserAccount</span>
+  |                    |                    |<span class="arrow">──SET user.:{phone}──────────────────</span>| <span class="note">cache 30d</span>
+  |                    |                    |<span class="note"> bcrypt.Compare(password, hash)</span>      |                    |
+  |                    |                    |<span class="err">  If mismatch → 401 invalid credentials</span>                    |
+  |                    |                    |<span class="note"> user.CanLogin() → check status</span>      |                    |
+  |                    |                    |<span class="err">  If suspended/blocked → 403</span>         |                    |
+  |                    |                    |<span class="note"> Count active sessions</span>               |                    |
+  |                    |                    |<span class="note"> If ≥5: evict oldest non-SmartTV session</span>                  |
+  |                    |                    |<span class="note"> Sign RS256 Access + Refresh Token pair</span>                   |
+  |                    |                    |<span class="note"> INSERT session_device</span>               |                    |
+  |<span class="ret">◄───────────────────────────────────── 200 { access_token, refresh_token, user_id, uuid, expires_in }</span>
+  |                    |                    |                    |                    |</pre>
+    </div>
+  </div>
+
+  <!-- UC3: Login OAuth -->
+  <div class="card">
+    <h3>UC-03: Login OAuth2 (Google)</h3>
+    <p>Client gửi Google ID Token (lấy từ Google Sign-In SDK). Auth Service verify với Google và phát internal JWT. Tự động tạo tài khoản nếu chưa tồn tại.</p>
+    <div class="diagram">
+      <pre class="seq"><span class="actor">Client</span>              <span class="actor">Gateway</span>             <span class="actor">Auth Service</span>        <span class="actor">Google API</span>          <span class="actor">PostgreSQL</span>
+  |                    |                    |                    |                    |
+  |<span class="arrow">──POST /api/v1/login/oauth───────────</span>|                    |                    |
+  |   <span class="msg">{ provider: "google", id_token: "eyJ…" }</span>            |                    |
+  |                    |<span class="arrow">────pass-through────</span>|                    |                    |
+  |                    |                    |<span class="arrow">──GET /oauth2/v1/tokeninfo?id_token=──</span>|              |
+  |                    |                    |<span class="ret">◄── { sub, email, name, aud, exp } ───</span>|              |
+  |                    |                    |<span class="err">  If aud ∉ GOOGLE_CLIENT_IDS → 401</span>  |                    |
+  |                    |                    |<span class="err">  If exp past → 401 token expired</span>   |                    |
+  |                    |                    |<span class="arrow">──SELECT user_social_accounts WHERE provider_user_id=sub</span>
+  |                    |                    |<span class="ret">◄─────────────────────────────────────────── row / nil</span>
+  |                    |                    |<span class="note">  If nil (new user):</span>                 |                    |
+  |                    |                    |<span class="arrow">──INSERT user_accounts (email, status=active)──────────</span>
+  |                    |                    |<span class="arrow">──INSERT user_social_accounts (google, sub, user_id)───</span>
+  |                    |                    |<span class="note">  If exists: lookup user_account</span>     |                    |
+  |                    |                    |<span class="note">  Sign RS256 JWT pair + session</span>      |                    |
+  |<span class="ret">◄───────────────────────────────────── 200 { access_token, refresh_token, user_id, uuid }</span>
+  |                    |                    |                    |                    |</pre>
+    </div>
+  </div>
+
+  <!-- UC4: Forgot Password -->
+  <div class="card">
+    <h3>UC-04: Forgot Password (Quên mật khẩu)</h3>
+    <p>Không dùng SMTP/Email. Hệ thống tạo <code>reset_token</code> (UUID) lưu vào Redis Cache với TTL 10 phút và trả thẳng về client. Client dùng token này trong bước Reset Password.</p>
+    <div class="diagram">
+      <pre class="seq"><span class="actor">Client</span>              <span class="actor">Gateway</span>             <span class="actor">Auth Service</span>        <span class="actor">Redis Cache</span>         <span class="actor">PostgreSQL</span>
+  |                    |                    |                    |                    |
+  |<span class="arrow">──POST /api/v1/forgot-password───────</span>|                    |                    |
+  |   <span class="msg">{ phone: "84987654321" }</span>           |                    |                    |
+  |                    |<span class="arrow">────pass-through────</span>|                    |                    |
+  |                    |                    |<span class="note"> Rate limit check (IP): max 3/15min</span>  |                    |
+  |                    |                    |<span class="err">  If exceeded → 429 Too Many Requests</span>                     |
+  |                    |                    |<span class="arrow">──────────────────────────────────────────── SELECT WHERE phone=?</span>
+  |                    |                    |<span class="ret">◄────────────────────────────────────────────── UserAccount</span>
+  |                    |                    |<span class="err">  If not found → 404 user not found</span>  |                    |
+  |                    |                    |<span class="note"> Generate reset_token = uuid.NewString()</span>                  |
+  |                    |                    |<span class="arrow">──SET temp_sig_key:{user_id} = reset_token, TTL=10min───</span>|
+  |<span class="ret">◄───────────────────────────────────── 200 { reset_token, user_id, expires_in: 600 }</span>
+  |                    |                    |                    |                    |</pre>
+    </div>
+    <div class="card-warn">
+      <strong>Lưu ý thiết kế:</strong> Trong môi trường production thực tế, <code>reset_token</code> phải được gửi qua email/SMS, không trả về trực tiếp. Thiết kế này phục vụ mục đích demo cho báo cáo (không có SMTP server).
+    </div>
+  </div>
+
+  <!-- UC5: Reset Password -->
+  <div class="card">
+    <h3>UC-05: Reset Password (Đặt lại mật khẩu)</h3>
+    <p>Dùng <code>reset_token</code> từ bước Forgot Password để đặt mật khẩu mới. Sau khi thành công: tất cả token + session cũ bị thu hồi.</p>
+    <div class="diagram">
+      <pre class="seq"><span class="actor">Client</span>              <span class="actor">Gateway</span>             <span class="actor">Auth Service</span>        <span class="actor">Redis Cache</span>         <span class="actor">PostgreSQL / Redis Token</span>
+  |                    |                    |                    |                    |
+  |<span class="arrow">──PUT /api/v1/reset-password/:user_id</span>|                    |                    |
+  |   <span class="msg">{ reset_token: "uuid", new_password: "…" }</span>          |                    |
+  |                    |<span class="arrow">────pass-through────</span>|                    |                    |
+  |                    |                    |<span class="arrow">──GET temp_sig_key:{user_id}─────────</span>|
+  |                    |                    |<span class="ret">◄── stored_token ───────────────────</span>|
+  |                    |                    |<span class="err">  If nil or mismatch → 401 invalid token</span>                   |
+  |                    |                    |<span class="note"> Validate new_password (length, strength)</span>                  |
+  |                    |                    |<span class="note"> bcrypt.GenerateFromPassword(new_pass)</span>                     |
+  |                    |                    |<span class="arrow">──────────────────────────────────────────── UPDATE user_accounts SET password_hash, verified=true</span>
+  |                    |                    |<span class="arrow">──DELETE temp_sig_key:{user_id}──────</span>| <span class="note">Consumed, delete immediately</span>
+  |                    |                    |<span class="arrow">──────────────────────────────────────────── RevokeAllByUserID (all Redis JTIs)</span>
+  |                    |                    |<span class="arrow">──────────────────────────────────────────── DELETE session_devices WHERE user_id=?</span>
+  |<span class="ret">◄───────────────────────────────────── 200 { message: "password reset successful" }</span>
+  |                    |                    |                    |                    |</pre>
+    </div>
+    <div class="card-success">
+      <strong>Security:</strong> Sau reset thành công, mọi access + refresh token đang hoạt động đều bị vô hiệu hóa. User phải đăng nhập lại trên tất cả thiết bị.
+    </div>
+  </div>
+
+  <!-- UC6: Refresh Token -->
+  <div class="card">
+    <h3>UC-06: Refresh Token (Làm mới token)</h3>
+    <p>Mỗi lần refresh, cặp token mới được phát và token cũ bị mark là đã dùng. Nếu token cũ được dùng lại (replay) — toàn bộ session bị revoke.</p>
+    <div class="diagram">
+      <pre class="seq"><span class="actor">Client</span>              <span class="actor">Gateway</span>             <span class="actor">Auth Service</span>        <span class="actor">Redis Token</span>
+  |                    |                    |                    |
+  |<span class="arrow">──POST /api/v1/token/refresh─────────</span>|                    |
+  |   <span class="msg">{ refresh_token: "eyJ…", metadata: {device_id,device_os} }</span>
+  |                    |<span class="arrow">────pass-through────</span>|                    |
+  |                    |                    |<span class="note"> Parse + verify RS256 refresh token</span>  |
+  |                    |                    |<span class="err">  If invalid sig / expired → 401</span>     |
+  |                    |                    |<span class="arrow">──GET token.{jti}.used───────────────</span>|
+  |                    |                    |<span class="ret">◄── nil (not used) or "true" (used)─</span>|
+  |                    |                    |<span class="err">  If "true" → REPLAY ATTACK!</span>         |
+  |                    |                    |<span class="arrow">──RevokeAllByUserID (if replay)──────</span>|
+  |                    |                    |<span class="err">                    → 401 security alert</span>
+  |                    |                    |<span class="arrow">──SET token.{jti}.used = "true"──────</span>|
+  |                    |                    |<span class="note"> Revoke linked access token (jti_rf)</span> |
+  |                    |                    |<span class="note"> Sign new Access + Refresh Token pair</span>|
+  |                    |                    |<span class="arrow">──SET new token JTIs─────────────────</span>|
+  |<span class="ret">◄───────────────────────────────────── 200 { access_token, refresh_token, expires_in }</span>
+  |                    |                    |                    |</pre>
+    </div>
+  </div>
+
+  <!-- UC7: Logout -->
+  <div class="card">
+    <h3>UC-07: Logout (Đăng xuất)</h3>
+    <p>Thu hồi access token + refresh token hiện tại. Xóa session device. Tier 2 validation được áp dụng.</p>
+    <div class="diagram">
+      <pre class="seq"><span class="actor">Client</span>              <span class="actor">Gateway</span>             <span class="actor">Auth Service</span>        <span class="actor">Redis Token</span>         <span class="actor">PostgreSQL</span>
+  |                    |                    |                    |                    |
+  |<span class="arrow">──POST /api/v1/logout────────────────</span>|                    |                    |
+  |   <span class="msg">Authorization: Bearer &lt;access_token&gt;</span>                 |                    |
+  |                    |<span class="note"> [Tier 1] Verify RS256 sig + exp</span>    |                    |
+  |                    |<span class="note"> Inject X-User-Id, X-User-UUID…</span>     |                    |
+  |                    |<span class="arrow">────────────────────</span>|                    |                    |
+  |                    |                    |<span class="note"> [Tier 2] Verify JWT + check Redis JTI</span>                    |
+  |                    |                    |<span class="arrow">──EXISTS token.{jti}─────────────────</span>|
+  |                    |                    |<span class="err">  If not exists (revoked) → 401</span>      |                    |
+  |                    |                    |<span class="note"> Extract jti (access) + jti_rf (refresh)</span>                  |
+  |                    |                    |<span class="arrow">──DEL token.{jti} + token.{jti_rf}───</span>| <span class="note">Revoke both</span>
+  |                    |                    |<span class="arrow">──────────────────────────────────────────── UPDATE session_devices SET revoked_at=NOW()</span>
+  |<span class="ret">◄───────────────────────────────────── 200 { message: "logged out successfully" }</span>
+  |                    |                    |                    |                    |</pre>
+    </div>
+  </div>
+
+  <!-- UC8: Get Profile -->
+  <div class="card">
+    <h3>UC-08: Get Profile (Xem thông tin cá nhân)</h3>
+    <p>Trả về thông tin user. Đọc từ Redis cache trước, fallback về PostgreSQL nếu cache miss.</p>
+    <div class="diagram">
+      <pre class="seq"><span class="actor">Client</span>              <span class="actor">Gateway</span>             <span class="actor">Auth Service</span>        <span class="actor">Redis Cache</span>         <span class="actor">PostgreSQL</span>
+  |                    |                    |                    |                    |
+  |<span class="arrow">──GET /api/v1/profile────────────────</span>|                    |                    |
+  |   <span class="msg">Authorization: Bearer &lt;access_token&gt;</span>                 |                    |
+  |                    |<span class="note"> [Tier 1] Verify RS256 sig + exp</span>    |                    |
+  |                    |<span class="note"> Inject X-User-Id: "1"</span>              |                    |
+  |                    |<span class="note"> Inject X-User-UUID: "550e…"</span>        |                    |
+  |                    |<span class="arrow">────────────────────</span>|                    |                    |
+  |                    |                    |<span class="note"> Read userID from X-User-Id header</span>   |                    |
+  |                    |                    |<span class="arrow">──GET user.:{uuid}───────────────────</span>|
+  |                    |                    |<span class="ret">◄── UserAccount (cache hit) ─────────</span>|
+  |                    |                    |   <span class="note">If nil (cache miss):</span>                 |
+  |                    |                    |<span class="arrow">────────────────────────────────────────────── SELECT WHERE id=?</span>
+  |                    |                    |<span class="ret">◄─────────────────────────────────────────────── UserAccount</span>
+  |                    |                    |<span class="arrow">──SET user.:{uuid}───────────────────</span>| <span class="note">cache 30d</span>
+  |<span class="ret">◄───────────────────────────────────── 200 { id, uuid, phone, email, full_name, address, status }</span>
+  |                    |                    |                    |                    |</pre>
+    </div>
+  </div>
+
+  <!-- UC9: Update Profile -->
+  <div class="card">
+    <h3>UC-09: Update Profile (Cập nhật hồ sơ)</h3>
+    <p>Cập nhật email, họ tên, địa chỉ. Sau khi update DB thành công, invalidate Redis cache để đảm bảo dữ liệu nhất quán.</p>
+    <div class="diagram">
+      <pre class="seq"><span class="actor">Client</span>              <span class="actor">Gateway</span>             <span class="actor">Auth Service</span>        <span class="actor">PostgreSQL</span>          <span class="actor">Redis Cache</span>
+  |                    |                    |                    |                    |
+  |<span class="arrow">──PUT /api/v1/profile────────────────</span>|                    |                    |
+  |   <span class="msg">Authorization: Bearer &lt;access_token&gt;</span>                 |                    |
+  |   <span class="msg">{ email?, full_name?, address? }</span>                      |                    |
+  |                    |<span class="note"> [Tier 1] Verify + inject X-User-Id</span> |                    |
+  |                    |<span class="arrow">────────────────────</span>|                    |                    |
+  |                    |                    |<span class="note"> Validate fields (email format…)</span>    |                    |
+  |                    |                    |<span class="arrow">──UPDATE user_accounts SET email, full_name, address──</span>|
+  |                    |                    |<span class="ret">◄───────────────────────────────────</span>|
+  |                    |                    |<span class="arrow">──────────────────────────────────────────────────── DEL user.:{phone}</span>
+  |                    |                    |<span class="arrow">──────────────────────────────────────────────────── DEL user.:{uuid}</span>
+  |<span class="ret">◄───────────────────────────────────── 200 { message: "profile updated" }</span>
+  |                    |                    |                    |                    |</pre>
+    </div>
+    <div class="card-info">
+      <strong>Cache invalidation:</strong> Sau write thành công vào DB, cache bị xóa (invalidate) thay vì update ngay. Lần đọc tiếp theo sẽ load lại từ DB và set cache mới. Pattern này đảm bảo không có stale data.
+    </div>
+  </div>
+
+  <!-- ═══ 10. API REFERENCE ═══ -->
+  <h2 id="api-reference">9. API Reference</h2>
+  <div class="card">
+    <p>Tất cả requests đều đi qua <strong>Gateway :8000</strong>. Response envelope chuẩn: <code>{"code":200,"success":true,"message":"…","data":{…},"hasNext":false,"hasPrevious":false}</code></p>
+    <br/>
+
+    <!-- Register -->
+    <div class="endpoint">
+      <div class="endpoint-header">
+        <span class="endpoint-method method-post">POST</span>
+        <span class="endpoint-path">/api/v1/register</span>
+        <span class="endpoint-auth"><span class="tag tag-green">Public</span></span>
+      </div>
+      <div class="endpoint-body">
+        <div class="endpoint-desc">Đăng ký tài khoản mới. Tài khoản được tạo với status <code>active</code> ngay lập tức. Trả về JWT pair.</div>
+        <div class="req-res-grid">
+          <div>
+            <div class="section-label">Request Body</div>
+            <div class="json-block"><span class="json-key">"phone"</span>: <span class="json-str">"0987654321"</span>,          <span class="json-comment">// required, 10-11 số</span>
+<span class="json-key">"password"</span>: <span class="json-str">"Abc12345!"</span>,       <span class="json-comment">// required, min 8 ký tự</span>
+<span class="json-key">"full_name"</span>: <span class="json-str">"Nguyen Van A"</span>,    <span class="json-comment">// optional</span>
+<span class="json-key">"email"</span>: <span class="json-str">"user@example.com"</span>,   <span class="json-comment">// optional</span>
+<span class="json-key">"address"</span>: <span class="json-str">"Ha Noi"</span>             <span class="json-comment">// optional</span></div>
+          </div>
+          <div>
+            <div class="section-label">Response 201</div>
+            <div class="json-block"><span class="json-key">"access_token"</span>: <span class="json-str">"eyJhbGc…"</span>,
+<span class="json-key">"refresh_token"</span>: <span class="json-str">"eyJhbGc…"</span>,
+<span class="json-key">"user_id"</span>: <span class="json-num">1</span>,
+<span class="json-key">"uuid"</span>: <span class="json-str">"550e8400-…"</span>,
+<span class="json-key">"expires_in"</span>: <span class="json-num">900</span>           <span class="json-comment">// seconds</span></div>
+          </div>
+        </div>
+        <div style="margin-top:10px;font-size:12px;color:var(--muted)">
+          <strong>Errors:</strong> 409 phone already registered &nbsp;|&nbsp; 422 validation failed (phone format, password length)
+        </div>
+      </div>
+    </div>
+
+    <!-- Login -->
+    <div class="endpoint">
+      <div class="endpoint-header">
+        <span class="endpoint-method method-post">POST</span>
+        <span class="endpoint-path">/api/v1/login</span>
+        <span class="endpoint-auth"><span class="tag tag-green">Public</span></span>
+      </div>
+      <div class="endpoint-body">
+        <div class="endpoint-desc">Đăng nhập bằng email hoặc số điện thoại + mật khẩu. <code>username</code> nhận cả email và phone.</div>
+        <div class="req-res-grid">
+          <div>
+            <div class="section-label">Request Body</div>
+            <div class="json-block"><span class="json-key">"username"</span>: <span class="json-str">"0987654321"</span>,      <span class="json-comment">// phone hoặc email</span>
+<span class="json-key">"password"</span>: <span class="json-str">"Abc12345!"</span>,
+<span class="json-key">"device_id"</span>: <span class="json-str">"web-001"</span>,        <span class="json-comment">// optional, embedded in token</span>
+<span class="json-key">"device_os"</span>: <span class="json-str">"web"</span>              <span class="json-comment">// optional</span></div>
+          </div>
+          <div>
+            <div class="section-label">Response 200</div>
+            <div class="json-block"><span class="json-key">"access_token"</span>: <span class="json-str">"eyJhbGc…"</span>,
+<span class="json-key">"refresh_token"</span>: <span class="json-str">"eyJhbGc…"</span>,
+<span class="json-key">"user_id"</span>: <span class="json-num">1</span>,
+<span class="json-key">"uuid"</span>: <span class="json-str">"550e8400-…"</span>,
+<span class="json-key">"expires_in"</span>: <span class="json-num">900</span></div>
+          </div>
+        </div>
+        <div style="margin-top:10px;font-size:12px;color:var(--muted)">
+          <strong>Errors:</strong> 401 invalid credentials &nbsp;|&nbsp; 403 account suspended/blocked &nbsp;|&nbsp; 404 user not found
+        </div>
+      </div>
+    </div>
+
+    <!-- Login OAuth -->
+    <div class="endpoint">
+      <div class="endpoint-header">
+        <span class="endpoint-method method-post">POST</span>
+        <span class="endpoint-path">/api/v1/login/oauth</span>
+        <span class="endpoint-auth"><span class="tag tag-green">Public</span></span>
+      </div>
+      <div class="endpoint-body">
+        <div class="endpoint-desc">Đăng nhập/đăng ký qua Google OAuth2. <code>id_token</code> là Google ID Token từ Google Sign-In SDK. Tự động tạo tài khoản nếu chưa có.</div>
+        <div class="req-res-grid">
+          <div>
+            <div class="section-label">Request Body</div>
+            <div class="json-block"><span class="json-key">"provider"</span>: <span class="json-str">"google"</span>,         <span class="json-comment">// only "google" supported</span>
+<span class="json-key">"id_token"</span>: <span class="json-str">"eyJhbGc…"</span>        <span class="json-comment">// Google ID Token</span></div>
+          </div>
+          <div>
+            <div class="section-label">Response 200</div>
+            <div class="json-block"><span class="json-key">"access_token"</span>: <span class="json-str">"eyJhbGc…"</span>,
+<span class="json-key">"refresh_token"</span>: <span class="json-str">"eyJhbGc…"</span>,
+<span class="json-key">"user_id"</span>: <span class="json-num">42</span>,
+<span class="json-key">"uuid"</span>: <span class="json-str">"550e8400-…"</span>,
+<span class="json-key">"expires_in"</span>: <span class="json-num">900</span></div>
+          </div>
+        </div>
+        <div style="margin-top:10px;font-size:12px;color:var(--muted)">
+          <strong>Errors:</strong> 401 invalid id_token / aud mismatch &nbsp;|&nbsp; 400 unsupported provider
+        </div>
+      </div>
+    </div>
+
+    <!-- Refresh Token -->
+    <div class="endpoint">
+      <div class="endpoint-header">
+        <span class="endpoint-method method-post">POST</span>
+        <span class="endpoint-path">/api/v1/token/refresh</span>
+        <span class="endpoint-auth"><span class="tag tag-yellow">Refresh Token</span></span>
+      </div>
+      <div class="endpoint-body">
+        <div class="endpoint-desc">Làm mới cặp token. Refresh token cũ bị vô hiệu hóa sau khi dùng (rotation). Replay attack → revoke all sessions.</div>
+        <div class="req-res-grid">
+          <div>
+            <div class="section-label">Request Body</div>
+            <div class="json-block"><span class="json-key">"refresh_token"</span>: <span class="json-str">"eyJhbGc…"</span>,
+<span class="json-key">"metadata"</span>: {
+  <span class="json-key">"device_id"</span>: <span class="json-str">"web-001"</span>,
+  <span class="json-key">"device_os"</span>: <span class="json-str">"web"</span>
+}</div>
+          </div>
+          <div>
+            <div class="section-label">Response 200</div>
+            <div class="json-block"><span class="json-key">"access_token"</span>: <span class="json-str">"eyJhbGc…"</span>,  <span class="json-comment">// new</span>
+<span class="json-key">"refresh_token"</span>: <span class="json-str">"eyJhbGc…"</span>, <span class="json-comment">// new</span>
+<span class="json-key">"expires_in"</span>: <span class="json-num">900</span></div>
+          </div>
+        </div>
+        <div style="margin-top:10px;font-size:12px;color:var(--muted)">
+          <strong>Errors:</strong> 401 expired refresh token &nbsp;|&nbsp; 401 token already used (replay) — all sessions revoked
+        </div>
+      </div>
+    </div>
+
+    <!-- Logout -->
+    <div class="endpoint">
+      <div class="endpoint-header">
+        <span class="endpoint-method method-post">POST</span>
+        <span class="endpoint-path">/api/v1/logout</span>
+        <span class="endpoint-auth"><span class="tag tag-blue">Bearer Access Token</span></span>
+      </div>
+      <div class="endpoint-body">
+        <div class="endpoint-desc">Đăng xuất. Thu hồi access token + refresh token liên kết. Xóa session device. Tier 2 validation (Redis revocation check).</div>
+        <div class="req-res-grid">
+          <div>
+            <div class="section-label">Request</div>
+            <div class="json-block"><span class="json-comment">// No body required</span>
+<span class="json-comment">// Header: Authorization: Bearer &lt;access_token&gt;</span></div>
+          </div>
+          <div>
+            <div class="section-label">Response 200</div>
+            <div class="json-block"><span class="json-key">"message"</span>: <span class="json-str">"logged out successfully"</span></div>
+          </div>
+        </div>
+        <div style="margin-top:10px;font-size:12px;color:var(--muted)">
+          <strong>Errors:</strong> 401 token already revoked or expired
+        </div>
+      </div>
+    </div>
+
+    <!-- Forgot Password -->
+    <div class="endpoint">
+      <div class="endpoint-header">
+        <span class="endpoint-method method-post">POST</span>
+        <span class="endpoint-path">/api/v1/forgot-password</span>
+        <span class="endpoint-auth"><span class="tag tag-green">Public</span></span>
+      </div>
+      <div class="endpoint-body">
+        <div class="endpoint-desc">Khởi tạo luồng đặt lại mật khẩu. Trả về <code>reset_token</code> trực tiếp (demo mode). Rate limited: tối đa 3 request / IP / 15 phút.</div>
+        <div class="req-res-grid">
+          <div>
+            <div class="section-label">Request Body</div>
+            <div class="json-block"><span class="json-key">"phone"</span>: <span class="json-str">"0987654321"</span></div>
+          </div>
+          <div>
+            <div class="section-label">Response 200</div>
+            <div class="json-block"><span class="json-key">"reset_token"</span>: <span class="json-str">"f47ac10b-58cc-…"</span>,
+<span class="json-key">"user_id"</span>: <span class="json-num">1</span>,
+<span class="json-key">"expires_in"</span>: <span class="json-num">600</span>   <span class="json-comment">// 10 minutes</span></div>
+          </div>
+        </div>
+        <div style="margin-top:10px;font-size:12px;color:var(--muted)">
+          <strong>Errors:</strong> 404 phone not found &nbsp;|&nbsp; 429 rate limit exceeded
+        </div>
+      </div>
+    </div>
+
+    <!-- Reset Password -->
+    <div class="endpoint">
+      <div class="endpoint-header">
+        <span class="endpoint-method method-put">PUT</span>
+        <span class="endpoint-path">/api/v1/reset-password/:user_id</span>
+        <span class="endpoint-auth"><span class="tag tag-green">Public</span></span>
+      </div>
+      <div class="endpoint-body">
+        <div class="endpoint-desc">Đặt lại mật khẩu. Yêu cầu <code>reset_token</code> hợp lệ từ bước Forgot Password (TTL 10 phút). Sau thành công: revoke ALL sessions.</div>
+        <div class="req-res-grid">
+          <div>
+            <div class="section-label">Request Body</div>
+            <div class="json-block"><span class="json-key">"reset_token"</span>: <span class="json-str">"f47ac10b-…"</span>,
+<span class="json-key">"new_password"</span>: <span class="json-str">"NewPass456!"</span></div>
+          </div>
+          <div>
+            <div class="section-label">Response 200</div>
+            <div class="json-block"><span class="json-key">"message"</span>: <span class="json-str">"password reset successful"</span></div>
+          </div>
+        </div>
+        <div style="margin-top:10px;font-size:12px;color:var(--muted)">
+          <strong>Errors:</strong> 401 invalid or expired reset_token &nbsp;|&nbsp; 422 password too weak
+        </div>
+      </div>
+    </div>
+
+    <!-- Get Profile -->
+    <div class="endpoint">
+      <div class="endpoint-header">
+        <span class="endpoint-method method-get">GET</span>
+        <span class="endpoint-path">/api/v1/profile</span>
+        <span class="endpoint-auth"><span class="tag tag-blue">Bearer Access Token</span></span>
+      </div>
+      <div class="endpoint-body">
+        <div class="endpoint-desc">Lấy thông tin hồ sơ của user đang đăng nhập. Identity đọc từ header <code>X-User-Id</code> do Gateway inject.</div>
+        <div class="req-res-grid">
+          <div>
+            <div class="section-label">Request</div>
+            <div class="json-block"><span class="json-comment">// No body</span>
+<span class="json-comment">// Header: Authorization: Bearer &lt;access_token&gt;</span></div>
+          </div>
+          <div>
+            <div class="section-label">Response 200</div>
+            <div class="json-block"><span class="json-key">"id"</span>: <span class="json-num">1</span>,
+<span class="json-key">"uuid"</span>: <span class="json-str">"550e8400-…"</span>,
+<span class="json-key">"phone"</span>: <span class="json-str">"84987654321"</span>,
+<span class="json-key">"email"</span>: <span class="json-str">"user@example.com"</span>,
+<span class="json-key">"full_name"</span>: <span class="json-str">"Nguyen Van A"</span>,
+<span class="json-key">"address"</span>: <span class="json-str">"Ha Noi"</span>,
+<span class="json-key">"status"</span>: <span class="json-str">"active"</span></div>
+          </div>
+        </div>
+        <div style="margin-top:10px;font-size:12px;color:var(--muted)">
+          <strong>Errors:</strong> 401 missing/invalid token
+        </div>
+      </div>
+    </div>
+
+    <!-- Update Profile -->
+    <div class="endpoint">
+      <div class="endpoint-header">
+        <span class="endpoint-method method-put">PUT</span>
+        <span class="endpoint-path">/api/v1/profile</span>
+        <span class="endpoint-auth"><span class="tag tag-blue">Bearer Access Token</span></span>
+      </div>
+      <div class="endpoint-body">
+        <div class="endpoint-desc">Cập nhật thông tin hồ sơ. Chỉ cập nhật các trường được gửi lên. Cache Redis bị invalidate sau khi update.</div>
+        <div class="req-res-grid">
+          <div>
+            <div class="section-label">Request Body</div>
+            <div class="json-block"><span class="json-key">"email"</span>: <span class="json-str">"new@example.com"</span>,  <span class="json-comment">// optional</span>
+<span class="json-key">"full_name"</span>: <span class="json-str">"New Name"</span>,       <span class="json-comment">// optional</span>
+<span class="json-key">"address"</span>: <span class="json-str">"Ho Chi Minh"</span>       <span class="json-comment">// optional</span></div>
+          </div>
+          <div>
+            <div class="section-label">Response 200</div>
+            <div class="json-block"><span class="json-key">"message"</span>: <span class="json-str">"profile updated"</span></div>
+          </div>
+        </div>
+        <div style="margin-top:10px;font-size:12px;color:var(--muted)">
+          <strong>Errors:</strong> 401 unauthorized &nbsp;|&nbsp; 422 invalid email format
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ═══ 11. DB SCHEMA ═══ -->
+  <h2 id="migrations">10. Database Schema</h2>
+  <div class="card">
+    <h3>Bảng chính</h3>
+    <table>
+      <tr><th>Bảng</th><th>Cột quan trọng</th><th>Mục đích</th></tr>
+      <tr>
+        <td><code>user_accounts</code></td>
+        <td><code>id, uuid, phone, email, full_name, address, password_hash, status, verified, created_at</code></td>
+        <td>Tài khoản client. <code>status</code>: open/suspended/blocked. <code>verified</code>: true sau khi set password.</td>
+      </tr>
+      <tr>
+        <td><code>session_devices</code></td>
+        <td><code>id, user_id, device_id, device_os, jti, revoked_at, created_at</code></td>
+        <td>Track thiết bị đăng nhập. Max 5/user. Oldest evicted khi vượt.</td>
+      </tr>
+      <tr>
+        <td><code>user_social_accounts</code></td>
+        <td><code>id, user_account_id, provider_name, provider_user_id, created_at</code></td>
+        <td>Link OAuth provider (google) với user. 1 user = nhiều provider.</td>
+      </tr>
+    </table>
+    <br/>
+    <h3>Migration Timeline</h3>
+    <table>
+      <tr><th>#</th><th>Migration</th><th>Nội dung</th></tr>
+      <tr><td><code>001</code></td><td>create_user_accounts</td><td>Bảng <code>user_accounts</code> với phone, email, password_hash, status, UUID</td></tr>
+      <tr><td><code>002</code></td><td>create_session_devices</td><td>Bảng <code>session_devices</code> — device_id, device_os, jti, revoked_at</td></tr>
+      <tr><td><code>003</code></td><td>normalize_timestamps</td><td>Đổi tất cả timestamps sang UTC (ISO 8601)</td></tr>
+      <tr><td><code>004</code></td><td>add_address_to_users</td><td>Thêm cột <code>address</code> vào user_accounts</td></tr>
+      <tr><td><code>005</code></td><td>create_social_accounts</td><td>Bảng <code>user_social_accounts</code> — provider_name, provider_user_id, FK user_accounts</td></tr>
+      <tr><td><code>006</code></td><td>add_full_name_to_users</td><td>Thêm cột <code>full_name</code> vào user_accounts</td></tr>
+    </table>
+    <br/>
+    <h3>Redis Key Schema</h3>
+    <table>
+      <tr><th>Key Pattern</th><th>Instance</th><th>TTL</th><th>Giá trị</th><th>Mục đích</th></tr>
+      <tr><td><code>user.:{phone}</code></td><td>Cache :6381</td><td>30 ngày</td><td>JSON UserAccount</td><td>Cache user lookup by phone</td></tr>
+      <tr><td><code>user.:{uuid}</code></td><td>Cache :6381</td><td>30 ngày</td><td>JSON UserAccount</td><td>Cache user lookup by UUID</td></tr>
+      <tr><td><code>temp_sig_key:{userID}</code></td><td>Cache :6381</td><td>10 phút</td><td>reset_token (UUID)</td><td>Forgot password reset token</td></tr>
+      <tr><td><code>reset_rate:{ip}</code></td><td>Cache :6381</td><td>15 phút</td><td>counter</td><td>Rate limit forgot-password per IP</td></tr>
+      <tr><td><code>token.{jti}</code></td><td>Token :6382</td><td>1.2× TTL</td><td>JSON TokenPayload</td><td>Validate token còn hiệu lực</td></tr>
+      <tr><td><code>token.{jti}.used</code></td><td>Token :6382</td><td>RF TTL</td><td><code>"true"</code></td><td>Replay detection flag</td></tr>
+      <tr><td><code>token.users_token.{userId}</code></td><td>Token :6382</td><td>—</td><td>Set of JTIs</td><td>Track all active sessions of user</td></tr>
+    </table>
+  </div>
+
+  <div class="divider"></div>
+  <p style="color:var(--muted);font-size:12px;text-align:center">
+    Auth Service — INT4425 Web Services | Chương 9: Bảo mật Microservices |
+    Updated: <script>document.write(new Date().toLocaleDateString('vi-VN'))</script>
+  </p>
+  <br/>
+</div>
+</body>
+</html>
