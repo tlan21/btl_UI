@@ -10,6 +10,12 @@ export function AuthProvider({ children }) {
     uuid: null,
   })
   const [page, setPage] = useState('login')
+  const [pageData, setPageData] = useState(null)
+
+  const navigate = useCallback((p, data = null) => {
+    setPageData(data)
+    setPage(p)
+  }, [])
 
   const setTokens = useCallback((data) => {
     setAuth({
@@ -23,10 +29,11 @@ export function AuthProvider({ children }) {
   const clearAuth = useCallback(() => {
     setAuth({ accessToken: null, refreshToken: null, userId: null, uuid: null })
     setPage('login')
+    setPageData(null)
   }, [])
 
   return (
-    <AuthContext.Provider value={{ auth, setTokens, clearAuth, page, setPage }}>
+    <AuthContext.Provider value={{ auth, setTokens, clearAuth, page, navigate, pageData }}>
       {children}
     </AuthContext.Provider>
   )
